@@ -22,13 +22,13 @@ Map clicks use a local planar projection onto each real line segment and select 
 
 An explicitly supplied `fluidMlPerHour`, including zero, enables hydration adequacy planning. Boundaries are created at every guidance interval (900 seconds by default), every aid-station time, race start, and finish.
 
-For each interval, demand is `duration * fluid target / 3600`. Fluid is consumed from flask state in inventory order; an interval can draw from multiple flasks. Allocations track liquid, volume, carbohydrate, flask name, and color.
+For each interval, demand is `duration * fluid target / 3600`. Fluid is consumed in descending carbohydrate concentration, with inventory order breaking ties; an interval can draw from multiple flasks. Allocations track liquid, volume, carbohydrate, flask name, and color.
 
 At the start and each aid station, the planner looks only to the next aid station or finish. It calculates enough refill volume to cover that leg after considering currently carried fluid; it does not automatically top every flask to capacity.
 
 Refill priority is:
 
-1. Add a station liquid identical to a flask's current liquid. Carb drinks are identical only when kind, name, and concentration match.
+1. Add a station liquid identical to a flask's current liquid, considering carb-dense flask contents before water and using inventory order to break ties. Carb drinks are identical only when kind, name, and concentration match.
 2. Use empty flasks. If carbohydrate target is positive, prefer station carb drink; otherwise prefer water.
 3. Re-purpose a flask with incompatible remaining contents, again preferring by carbohydrate target. The event says the flask must be emptied and a warning explains that the remainder must be consumed or discarded.
 
@@ -38,9 +38,9 @@ Adjacent drink intervals merge when they are contiguous and have the same alloca
 
 ## No fluid target
 
-When `fluidMlPerHour` is omitted, hydration adequacy and water needs are disabled. The planner derives a rate equal to all starting carb-drink volume divided by race duration. It considers only carb-drink flasks and spreads that starting carb drink across the full estimated race. Starting water is ignored by generated drink guidance.
+When `fluidMlPerHour` is omitted, hydration adequacy and water needs are disabled. The planner considers only flasks configured with carb drink; starting water is ignored by generated drink guidance. It consumes the available carb drink by the next aid station or finish, then recalculates the rate for the following leg.
 
-The derived demand equals the starting carb-drink volume, so normal runs do not require aid-station refills. Station water is excluded, and station carb drink would only be considered by refill logic if a deficit arose. Fluid balance is forced to zero, while `plannedFluidMl` and average fluid still report the carb drink scheduled.
+At an aid station offering carb drink, compatible carb-drink flasks are refilled to capacity and their contents are consumed by the next aid station or finish. Station water remains excluded. Fluid balance is forced to zero, while `plannedFluidMl` and average fluid still report the carb drink scheduled.
 
 An explicit target of `0` is different from omission: hydration mode is enabled but has zero demand, so no drink guidance is produced.
 
@@ -94,10 +94,10 @@ Route parser warnings are separate from plan warning events. Validation errors p
 ## Assumptions and known limitations
 
 - All rates and timing are deterministic and constant within timing-anchor sections; there is no elevation-adjusted pace or variable nutrition target.
-- Hydration allocation follows flask inventory order rather than balancing liquids or carbohydrate delivery.
+- Hydration allocation prioritizes carbohydrate concentration and uses flask inventory order to break ties.
 - Refill lookahead considers fluid demand only, not future carbohydrate deficit.
 - Carb drinks are all-or-nothing identities by exact name and concentration; there is no dilution or mixing model.
-- No-fluid-target mode plans starting carb drink, not complete hydration, and does not assess water or fluid shortage.
+- No-fluid-target mode plans carried and refilled carb drink, not complete hydration, and does not assess water or fluid shortage.
 - Drink events describe continuous intake, but gel scheduling credits all carbohydrates from a merged drink event only at its endpoint. Merging can therefore delay drink-carb recognition and schedule gels earlier than a fully continuous accounting model would.
 - Gel timing is quantized to checkpoints and can place several gels at the same time or at the finish.
 - Carbohydrate oversupply does not make a plan infeasible; a liquid-switch warning alone also does not.

@@ -35,11 +35,13 @@ export function InventoryEditor({ carbMix, flasks, gels, onCarbMixChange, onFlas
         {flasks.map((flask, index) => (
           <fieldset className="inventory-item" key={flask.id}>
             <legend><span className="color-chip" style={{ backgroundColor: flask.color }} />Flask {index + 1}</legend>
+            <button className="icon-button remove-button" aria-label={`Remove ${flask.name || `flask ${index + 1}`}`} title="Remove flask" type="button" onClick={() => onFlasksChange(flasks.filter((item) => item.id !== flask.id))}>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2m-8 0 1 12h8l1-12m-7 3v6m4-6v6" /></svg>
+            </button>
             <div className="field-row flask-main"><label>Name<input value={flask.name} onChange={(event) => updateFlask(flask.id, { name: event.target.value })} /></label><label>Color<input aria-label={`${flask.name} color`} className="color-input" type="color" value={flask.color} onChange={(event) => updateFlask(flask.id, { color: event.target.value })} /></label></div>
              <div className="field-row three"><label>Capacity ml<input type="number" min="0" step="50" value={flask.capacityMl} onChange={(event) => updateFlask(flask.id, { capacityMl: Number(event.target.value) })} /></label><label>Start ml<input type="number" min="0" step="50" value={flask.startingVolumeMl} onChange={(event) => updateFlask(flask.id, { startingVolumeMl: Number(event.target.value) })} /></label><label>Contents<select value={flask.liquid.kind} onChange={(event) => updateFlask(flask.id, { liquid: event.target.value === "water" ? { kind: "water", name: "Water", carbsPer100Ml: 0 } : { kind: "carbDrink", name: carbMix.name, carbsPer100Ml: mixCarbsPer100Ml } })}><option value="water">Water</option><option value="carbDrink">Carb mix</option></select></label></div>
              {flask.liquid.kind === "carbDrink" && carbMix.preparedVolumeMl > 0 && <p className="mix-dose">Starting mix: {(flask.startingVolumeMl / carbMix.preparedVolumeMl * carbMix.portionSizeG).toFixed(1)} g powder, {(flask.startingVolumeMl / carbMix.preparedVolumeMl * carbMix.carbsPerPortionG).toFixed(1)} g carbs</p>}
-            <button className="text-button danger" type="button" onClick={() => onFlasksChange(flasks.filter((item) => item.id !== flask.id))}>Remove flask</button>
-          </fieldset>
+           </fieldset>
         ))}
       </div>
       <div className="subsection-heading gel-heading"><h4>Gels</h4><button className="small-button" type="button" onClick={addGel}>Add gel type</button></div>

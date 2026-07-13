@@ -59,9 +59,9 @@ export function generatePlan(inputs: PlannerInputs): PlanResult {
       longestLegWithoutRefillM,
       assumptions: [
         inputs.targets.fluidMlPerHour === undefined
-          ? "No fluid target was set. Starting carb drink is spread evenly across the estimated race duration; hydration adequacy and water needs are not assessed."
-          : `Fluid is allocated in flask inventory order in intervals no longer than ${(inputs.guidanceIntervalSeconds ?? 900) / 60} minutes.`,
-        "Gel selection minimizes the current cumulative carbohydrate deficit; inventory order breaks ties.",
+          ? "No fluid target was set. Carb drink is consumed before each aid station and by the finish; compatible carb flasks are refilled to capacity. Hydration adequacy and water needs are not assessed."
+          : `Fluid is allocated from carb-dense flask contents first, with inventory order breaking ties, in intervals no longer than ${(inputs.guidanceIntervalSeconds ?? 900) / 60} minutes.`,
+        "Compatible flask contents are preserved during refills; carb-dense matching contents are refilled before water. Gel selection minimizes the remaining cumulative carbohydrate deficit.",
         "Changing an incompatible flask liquid requires consuming or discarding its prior contents.",
       ],
       feasible: !hydration.hasError && !carbohydrate.hasError && fluidBalanceMl >= -1e-7,

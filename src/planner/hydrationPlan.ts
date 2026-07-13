@@ -33,6 +33,10 @@ function sameLiquid(a: Liquid, b: Liquid): boolean {
     || a.kind === "carbDrink" && b.kind === "carbDrink" && a.name === b.name && a.carbsPer100Ml === b.carbsPer100Ml;
 }
 
+function carbPriority(a: FlaskState, b: FlaskState): number {
+  return b.liquid.carbsPer100Ml - a.liquid.carbsPer100Ml;
+}
+
 function stationLiquids(station: AidStation, carbMix?: CarbMixRecipe): Liquid[] {
   const liquids: Liquid[] = [];
   if (station.waterAvailable) liquids.push({ kind: "water", name: "Water", carbsPer100Ml: 0 });
@@ -78,7 +82,7 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
     0,
   );
   const durationHours = inputs.timing.finishTimeSeconds / 3600;
-  const fluidMlPerHour = inputs.targets.fluidMlPerHour
+  let fluidMlPerHour = inputs.targets.fluidMlPerHour
     ?? (durationHours > 0 ? startingCarbDrinkMl / durationHours : 0);
   const interval = inputs.guidanceIntervalSeconds ?? 900;
   const stations = inputs.aidStations.map((station) => ({ station, time: model.distanceToElapsedSeconds(station.distanceM) }));
@@ -108,13 +112,18 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
   const prepareLeg = (fromTime: number, stationEntry?: typeof stations[number]) => {
     const nextStation = stations.find(({ time }) => time > fromTime + EPSILON);
     const toTime = nextStation?.time ?? inputs.timing.finishTimeSeconds;
-    const demandMl = Math.max(0, (toTime - fromTime) * fluidMlPerHour / 3600);
+    const availableMl = planningStates.reduce((sum, state) => sum + state.volumeMl, 0);
+    const demandMl = hasFluidTarget
+      ? Math.max(0, (toTime - fromTime) * fluidMlPerHour / 3600)
+      : stationEntry?.station.carbDrink
+        ? planningStates.reduce((sum, state) => sum + state.flask.capacityMl, 0)
+        : availableMl;
     const startDistance = model.elapsedSecondsToDistance(fromTime);
     const startPosition = position(model, startDistance, fromTime);
     const endPosition = position(model, model.elapsedSecondsToDistance(toTime), toTime);
 
     if (stationEntry) {
-      let neededMl = Math.max(0, demandMl - planningStates.reduce((sum, state) => sum + state.volumeMl, 0));
+      let neededMl = Math.max(0, demandMl - availableMl);
       const liquids = stationLiquids(stationEntry.station, inputs.inventory.carbMix).filter(
         (liquid) => hasFluidTarget || liquid.kind === "carbDrink",
       );
@@ -142,11 +151,11 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
       };
 
       // Preserve existing contents first, then use empty flasks, and only then propose discarding an incompatible remainder.
-      for (const state of planningStates) {
+      for (const state of [...planningStates].sort(carbPriority)) {
         const selected = liquids.find((liquid) => sameLiquid(liquid, state.liquid));
         if (selected && neededMl > EPSILON) refill(state, selected, false);
       }
-      for (const state of planningStates) {
+      for (const state of [...planningStates].sort(carbPriority)) {
         if (neededMl <= EPSILON) break;
         if (state.volumeMl > EPSILON || liquids.some((liquid) => sameLiquid(liquid, state.liquid))) continue;
         const selected = inputs.targets.carbsPerHour > 0
@@ -156,7 +165,7 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
         state.liquid = selected;
         refill(state, selected, false);
       }
-      for (const state of planningStates) {
+      for (const state of [...planningStates].sort(carbPriority)) {
         if (neededMl <= EPSILON) break;
         if (liquids.some((liquid) => sameLiquid(liquid, state.liquid)) || liquids.length === 0) continue;
         const selected = inputs.targets.carbsPerHour > 0
@@ -176,9 +185,14 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
       }
     }
 
-    const availableMl = planningStates.reduce((sum, state) => sum + state.volumeMl, 0);
-    if (hasFluidTarget && availableMl + EPSILON < demandMl) {
-      warn("infeasible-leg", `The leg requires ${Math.round(demandMl)} ml but only ${Math.round(availableMl)} ml is available after refilling.`, startPosition, endPosition);
+    const availableAfterRefillMl = planningStates.reduce((sum, state) => sum + state.volumeMl, 0);
+    if (!hasFluidTarget) {
+      fluidMlPerHour = toTime > fromTime
+        ? availableAfterRefillMl / ((toTime - fromTime) / 3600)
+        : 0;
+    }
+    if (hasFluidTarget && availableAfterRefillMl + EPSILON < demandMl) {
+      warn("infeasible-leg", `The leg requires ${Math.round(demandMl)} ml but only ${Math.round(availableAfterRefillMl)} ml is available after refilling.`, startPosition, endPosition);
     }
   };
 
@@ -192,7 +206,7 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
     const toTime = times[index + 1];
     let requiredMl = (toTime - fromTime) * fluidMlPerHour / 3600;
     const allocations: DrinkEvent["allocations"][number][] = [];
-    for (const state of planningStates) {
+    for (const state of [...planningStates].sort(carbPriority)) {
       if (requiredMl <= EPSILON) break;
       const volumeMl = Math.min(requiredMl, state.volumeMl);
       if (volumeMl <= EPSILON) continue;

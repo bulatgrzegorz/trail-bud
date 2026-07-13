@@ -39,27 +39,26 @@ describe("generatePlan", () => {
     const refills = result.events.filter((event) => event.kind === "refill");
     const gels = result.events.filter((event) => event.kind === "gel");
 
-    expect(drinks).toHaveLength(4);
+    expect(drinks).toHaveLength(3);
     expect(drinks.map((event) => [
       event.from.elapsedSeconds,
       event.to.elapsedSeconds,
       event.allocations.map((allocation) => [allocation.flaskId, allocation.volumeMl]),
     ])).toEqual([
-      [0, 1_800, [["water", 250]]],
-      [1_800, 3_600, [["mix", 250]]],
-      [3_600, 5_400, [["water", 250]]],
-      [5_400, 7_200, [["mix", 250]]],
+      [0, 3_600, [["mix", 500]]],
+      [3_600, 5_400, [["mix", 250]]],
+      [5_400, 7_200, [["water", 250]]],
     ]);
-    expect(refills.map((event) => [event.flaskId, event.volumeMl])).toEqual([["water", 250]]);
-    expect(gels.map((event) => event.gelTypeId)).toEqual(["gel-20", "gel-20", "gel-20", "gel-20"]);
+    expect(refills.map((event) => [event.flaskId, event.volumeMl])).toEqual([["mix", 250]]);
+    expect(gels.map((event) => event.gelTypeId)).toEqual(["gel-20", "gel-20", "gel-20"]);
     expect(gels.at(-1)?.position.elapsedSeconds).toBe(6_300);
     expect(result.summary.plannedFluidMl).toBe(1_000);
     expect(result.summary.refilledFluidMl).toBe(250);
-    expect(result.summary.plannedCarbsG).toBe(105);
-    expect(result.summary.carbohydrateBalanceG).toBe(5);
+    expect(result.summary.plannedCarbsG).toBe(97.5);
+    expect(result.summary.carbohydrateBalanceG).toBe(-2.5);
     expect(result.summary.fluidBalanceMl).toBe(0);
     expect(result.summary.gels).toEqual([
-      { gelTypeId: "gel-20", gelName: "Small gel", used: 4, remaining: 0 },
+      { gelTypeId: "gel-20", gelName: "Small gel", used: 3, remaining: 1 },
       { gelTypeId: "gel-30", gelName: "Large gel", used: 0, remaining: 4 },
     ]);
     expect(result.summary.feasible).toBe(true);
@@ -91,7 +90,7 @@ describe("generatePlan", () => {
     expect(result.summary.feasible).toBe(false);
   });
 
-  it("uses carb drink for carbohydrate planning when the fluid target is omitted", () => {
+  it("uses and refills carb drink when the fluid target is omitted", () => {
     const inputs = normalInputs();
     const result = generatePlan({
       ...inputs,
@@ -102,9 +101,10 @@ describe("generatePlan", () => {
     expect(drinks.length).toBeGreaterThan(0);
     expect(drinks.flatMap((event) => event.allocations).every((allocation) => allocation.liquid.kind === "carbDrink")).toBe(true);
     expect(drinks.at(-1)?.to.elapsedSeconds).toBe(inputs.timing.finishTimeSeconds);
-    expect(drinks.flatMap((event) => event.allocations).reduce((sum, allocation) => sum + allocation.carbsG, 0)).toBe(25);
+    expect(drinks.flatMap((event) => event.allocations).reduce((sum, allocation) => sum + allocation.carbsG, 0)).toBe(50);
     expect(result.events.filter((event) => event.kind === "warning").map((event) => event.code)).not.toContain("insufficient-fluid");
-    expect(result.summary.plannedFluidMl).toBe(500);
+    expect(result.events.filter((event) => event.kind === "refill").map((event) => [event.flaskId, event.volumeMl])).toEqual([["mix", 500]]);
+    expect(result.summary.plannedFluidMl).toBe(1_000);
     expect(result.summary.fluidBalanceMl).toBe(0);
   });
 
