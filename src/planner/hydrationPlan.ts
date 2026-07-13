@@ -1,5 +1,6 @@
 import type {
   AidStation,
+  CarbMixRecipe,
   DrinkEvent,
   Flask,
   Liquid,
@@ -32,10 +33,14 @@ function sameLiquid(a: Liquid, b: Liquid): boolean {
     || a.kind === "carbDrink" && b.kind === "carbDrink" && a.name === b.name && a.carbsPer100Ml === b.carbsPer100Ml;
 }
 
-function stationLiquids(station: AidStation): Liquid[] {
+function stationLiquids(station: AidStation, carbMix?: CarbMixRecipe): Liquid[] {
   const liquids: Liquid[] = [];
   if (station.waterAvailable) liquids.push({ kind: "water", name: "Water", carbsPer100Ml: 0 });
-  if (station.carbDrink) liquids.push(station.carbDrink);
+  if (station.carbDrink) {
+    liquids.push(carbMix
+      ? { kind: "carbDrink", name: carbMix.name, carbsPer100Ml: carbMix.carbsPerPortionG / carbMix.preparedVolumeMl * 100 }
+      : station.carbDrink);
+  }
   return liquids;
 }
 
@@ -110,7 +115,7 @@ export function buildHydrationPlan(inputs: PlannerInputs, model: TimingModel): H
 
     if (stationEntry) {
       let neededMl = Math.max(0, demandMl - planningStates.reduce((sum, state) => sum + state.volumeMl, 0));
-      const liquids = stationLiquids(stationEntry.station).filter(
+      const liquids = stationLiquids(stationEntry.station, inputs.inventory.carbMix).filter(
         (liquid) => hasFluidTarget || liquid.kind === "carbDrink",
       );
       let incompatibleWasCleared = false;

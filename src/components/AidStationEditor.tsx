@@ -1,14 +1,15 @@
 import { useState } from "react";
-import type { AidStation, Route } from "../domain";
+import { carbMixLiquid, type AidStation, type CarbMixRecipe, type Route } from "../domain";
 
 interface Props {
   route: Route;
+  carbMix: CarbMixRecipe;
   stations: readonly AidStation[];
   onChange(stations: readonly AidStation[]): void;
   onAdd(distanceM: number): void;
 }
 
-export function AidStationEditor({ route, stations, onChange, onAdd }: Props) {
+export function AidStationEditor({ route, carbMix, stations, onChange, onAdd }: Props) {
   const [distanceKm, setDistanceKm] = useState(Math.min(10, route.totalDistanceM / 2000));
   const update = (id: string, patch: Partial<AidStation>) => onChange(stations.map((station) => station.id === id ? { ...station, ...patch } : station));
 
@@ -30,9 +31,9 @@ export function AidStationEditor({ route, stations, onChange, onAdd }: Props) {
               </div>
               <div className="check-row">
                 <label><input type="checkbox" checked={station.waterAvailable} onChange={(event) => update(station.id, { waterAvailable: event.target.checked })} /> Water</label>
-                <label><input type="checkbox" checked={Boolean(station.carbDrink)} onChange={(event) => update(station.id, { carbDrink: event.target.checked ? { kind: "carbDrink", name: "Course mix", carbsPer100Ml: 6 } : undefined })} /> Carb drink</label>
+                <label><input type="checkbox" checked={Boolean(station.carbDrink)} onChange={(event) => update(station.id, { carbDrink: event.target.checked ? carbMixLiquid(carbMix) : undefined })} /> Carb drink</label>
               </div>
-              {station.carbDrink && <div className="field-row two-one"><label>Drink name<input value={station.carbDrink.name} onChange={(event) => update(station.id, { carbDrink: { ...station.carbDrink!, name: event.target.value } })} /></label><label>g / 100 ml<input type="number" min="0" step="0.1" value={station.carbDrink.carbsPer100Ml} onChange={(event) => update(station.id, { carbDrink: { ...station.carbDrink!, carbsPer100Ml: Number(event.target.value) } })} /></label></div>}
+               {station.carbDrink && <p className="mix-dose">Uses carried mix: {carbMix.name}</p>}
               <button className="text-button danger" type="button" onClick={() => onChange(stations.filter((item) => item.id !== station.id))}>Remove station</button>
             </fieldset>
           ))}

@@ -35,6 +35,14 @@ export interface CarbMixRecipe {
   readonly preparedVolumeMl: number;
 }
 
+export function carbMixLiquid(recipe: CarbMixRecipe): CarbDrinkLiquid {
+  return {
+    kind: "carbDrink",
+    name: recipe.name,
+    carbsPer100Ml: recipe.carbsPerPortionG / recipe.preparedVolumeMl * 100,
+  };
+}
+
 export interface Inventory {
   /** Array order is the deterministic tie-break order used by the planner. */
   readonly flasks: readonly Flask[];

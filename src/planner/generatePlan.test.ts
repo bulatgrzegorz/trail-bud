@@ -108,6 +108,22 @@ describe("generatePlan", () => {
     expect(result.summary.fluidBalanceMl).toBe(0);
   });
 
+  it("uses the carried carb mix recipe for station carb-drink refills", () => {
+    const inputs = normalInputs();
+    const result = generatePlan({
+      ...inputs,
+      inventory: {
+        flasks: [{ id: "water", name: "Water flask", color: "blue", capacityMl: 500, startingVolumeMl: 0, liquid: { kind: "water", name: "Water", carbsPer100Ml: 0 } }],
+        gels: [],
+        carbMix: { name: "My mix", portionSizeG: 40, carbsPerPortionG: 32, preparedVolumeMl: 500 },
+      },
+      aidStations: [{ id: "aid", name: "Halfway", distanceM: 10_000, waterAvailable: false, carbDrink: { kind: "carbDrink", name: "Old mix", carbsPer100Ml: 5 } }],
+    });
+
+    const refill = result.events.find((event) => event.kind === "refill");
+    expect(refill).toMatchObject({ liquid: { kind: "carbDrink", name: "My mix", carbsPer100Ml: 6.4 } });
+  });
+
   it("spreads multiple carried carb flasks across the full race", () => {
     const inputs = normalInputs();
     const carbLiquid = { kind: "carbDrink" as const, name: "Carb mix", carbsPer100Ml: 6.34 };

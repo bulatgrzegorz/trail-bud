@@ -10,6 +10,7 @@ import type {
   RaceTiming,
   Route,
 } from "./domain";
+import { carbMixLiquid } from "./domain";
 import { parseGpx } from "./gpx";
 import { generatePlan, validatePlannerInputs } from "./planner";
 import { AidStationEditor } from "./components/AidStationEditor";
@@ -134,12 +135,13 @@ export default function App() {
   const updateCarbMix = (next: CarbMixRecipe) => {
     changed();
     setCarbMix(next);
-    const carbsPer100Ml = next.preparedVolumeMl > 0
-      ? next.carbsPerPortionG / next.preparedVolumeMl * 100
-      : Number.NaN;
+    const liquid = carbMixLiquid(next);
     setFlasks((current) => current.map((flask) => flask.liquid.kind === "carbDrink"
-      ? { ...flask, liquid: { kind: "carbDrink", name: next.name, carbsPer100Ml } }
+      ? { ...flask, liquid }
       : flask));
+    setAidStations((current) => current.map((station) => station.carbDrink
+      ? { ...station, carbDrink: liquid }
+      : station));
   };
   const updateAidStations = (next: readonly AidStation[]) => {
     changed();
@@ -183,7 +185,7 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true">TF</span>
           <span>Trail Fuel Map</span>
         </a>
-        <span className="stage-label">Browser-local race planning</span>
+        <span className="stage-label">Race planning</span>
       </header>
 
       <main id="top">
@@ -228,7 +230,7 @@ export default function App() {
               )}
               <div className="route-grid">
                 <RouteMap route={route} aidStations={aidStations} onAddStation={addStation} />
-                <AidStationEditor route={route} stations={aidStations} onChange={updateAidStations} onAdd={addStation} />
+                <AidStationEditor route={route} carbMix={carbMix} stations={aidStations} onChange={updateAidStations} onAdd={addStation} />
               </div>
             </section>
 

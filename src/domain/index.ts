@@ -9,6 +9,7 @@ export type {
   PlannerTargets,
   WaterLiquid,
 } from "./nutrition";
+export { carbMixLiquid } from "./nutrition";
 export type {
   DrinkAllocation,
   DrinkEvent,

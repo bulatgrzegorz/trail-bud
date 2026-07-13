@@ -82,7 +82,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .empty-copy { padding: 1rem; color: var(--muted); background: rgba(220,226,211,.5); font-size: .78rem; line-height: 1.5; text-align: center; }
 .empty-copy.compact { padding: .65rem; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-legend { padding: 0 0 .6rem; font-size: .67rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+legend { position: relative; top: -.65rem; margin-bottom: .3rem; padding: 0; font-size: .67rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .station-row, .inventory-item { margin-top: .8rem; padding: .85rem; border: 1px solid var(--line); border-radius: .7rem; background: rgba(255,253,247,.55); }
 .field-row { display: grid; gap: .6rem; }.field-row.two-one { grid-template-columns: 2fr 1fr; }.field-row.three, .target-fields { grid-template-columns: repeat(3, 1fr); }.mix-fields { grid-template-columns: repeat(2, 1fr); }
 .check-row { display: flex; gap: 1.2rem; margin: .75rem 0; }.check-row label { display: flex; align-items: center; gap: .4rem; color: var(--ink); }
