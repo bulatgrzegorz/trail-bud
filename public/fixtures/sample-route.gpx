@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="gpx-map">
+  <metadata><name>Sample ridge route</name></metadata>
+  <trk>
+    <name>Sample ridge route</name>
+    <trkseg>
+      <trkpt lat="49.2800" lon="19.9500"><ele>1010</ele></trkpt>
+      <trkpt lat="49.2820" lon="19.9540"><ele>1065</ele></trkpt>
+      <trkpt lat="49.2845" lon="19.9585"><ele>1120</ele></trkpt>
+      <trkpt lat="49.2870" lon="19.9630"><ele>1080</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
