@@ -53,4 +53,14 @@ describe("estimateCarbsConsumedAtDistance", () => {
     expect(series.map((point) => point.distanceM)).toEqual([0, 1_000, 2_000, 3_000, 4_000]);
     expect(series.at(-1)?.carbsG).toBe(65);
   });
+
+  it("includes pre-start carbohydrate in cumulative intake but not race average g/h", () => {
+    const withPreStart: PlanEvent[] = [
+      ...events,
+      { id: "pre", kind: "preStart", position: { latitude: 0, longitude: 0, distanceM: 0, elapsedSeconds: -600 }, gelTypeId: "pre", gelName: "Pre-start", carbsG: 25, waterMl: 200 },
+    ];
+    expect(estimateCarbsConsumedAtDistance(withPreStart, 500)).toBe(25);
+    expect(estimateCarbsPerHourAtDistance(withPreStart, 500, 60)).toBe(0);
+    expect(estimateCarbsPerHourAtDistance(withPreStart, 2_000, 1_200)).toBe(135);
+  });
 });

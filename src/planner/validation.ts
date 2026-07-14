@@ -111,5 +111,20 @@ export function validatePlannerInputs(inputs: PlannerInputs): PlannerValidationR
     ids.add(station.id);
   });
 
+  if (inputs.runner?.medicalReferralRequired || inputs.runner?.adultConfirmed === false) {
+    errors.push({ field: "runner.medicalReferralRequired", message: "A standard automated plan is not available; seek professional guidance." });
+  }
+  inputs.products?.forEach((product, index) => {
+    nonEmpty(product.id, `products[${index}].id`);
+    nonEmpty(product.name, `products[${index}].name`);
+    nonNegative(product.carbohydrateG, `products[${index}].carbohydrateG`);
+    if (!Number.isSafeInteger(product.quantity) || product.quantity < 0) errors.push({ field: `products[${index}].quantity`, message: "Must be a non-negative integer." });
+    const restrictions = inputs.runner?.dietaryRestrictions ?? [];
+    const allergies = inputs.runner?.allergies ?? [];
+    if (product.dietaryTags && restrictions.some((restriction) => !product.dietaryTags!.includes(restriction))) errors.push({ field: `products[${index}]`, message: "Product conflicts with a dietary restriction." });
+    if (product.allergens && allergies.some((allergy) => product.allergens!.includes(allergy))) errors.push({ field: `products[${index}]`, message: "Product conflicts with an allergy." });
+  });
+  if (inputs.targets.carbsPerHour > 90) errors.push({ field: "targets.carbsPerHour", message: "Standard mode cannot exceed 90 g/h." });
+
   return { valid: errors.length === 0, errors };
 }

@@ -1,4 +1,5 @@
 import type { AidStation, Inventory, Liquid, PlannerTargets } from "./nutrition";
+import type { DurationEstimateInput, NutritionProduct, RunnerContext, TerrainSegment } from "./nutrition";
 import type { Coordinate, Route } from "./route";
 
 export interface TimingAnchor {
@@ -19,6 +20,76 @@ export interface PlannerInputs {
   readonly aidStations: readonly AidStation[];
   /** Defaults to 15 minutes when omitted. */
   readonly guidanceIntervalSeconds?: number;
+  /** Optional upgraded planner inputs. Legacy route/flask inputs remain supported. */
+  readonly runner?: RunnerContext;
+  readonly durationEstimate?: DurationEstimateInput;
+  readonly products?: readonly NutritionProduct[];
+  readonly terrain?: readonly TerrainSegment[];
+}
+
+export type FindingLevel = "error" | "warning" | "info";
+export interface PlanFinding {
+  readonly code: string;
+  readonly level: FindingLevel;
+  readonly field?: string;
+  readonly eventId?: string;
+}
+
+export interface DurationScenario {
+  readonly fastHours: number;
+  readonly expectedHours: number;
+  readonly slowHours: number;
+  readonly confidence: "low" | "medium" | "high";
+  readonly explanation: readonly string[];
+  readonly factors: Readonly<Record<string, number>>;
+}
+
+export interface TargetRecommendation {
+  readonly guidelineLowGPerHour: number;
+  readonly guidelineHighGPerHour: number;
+  readonly selectedGPerHour: number;
+  readonly adjustments: readonly string[];
+  readonly caps: readonly string[];
+  readonly trainingRecommendation?: string;
+}
+
+export interface SupplyRequirement {
+  readonly requiredCarbohydrateG: number;
+  readonly reserveCarbohydrateG: number;
+  readonly reliableAidStationCarbohydrateG: number;
+  readonly carriedCarbohydrateG: number;
+  readonly excludedUnreliableAidStationCarbohydrateG: number;
+}
+
+export interface ScheduledNutritionEvent {
+  readonly id: string;
+  readonly timeMin: number;
+  readonly productId?: string;
+  readonly productName: string;
+  readonly source: "product" | "drink" | "pre_start";
+  readonly carbohydrateG: number;
+  readonly fluidMl: number;
+  readonly sodiumMg: number;
+  readonly caffeineMg: number;
+  readonly terrainNote: string;
+  readonly deadlineMin?: number;
+  readonly fallback: string;
+}
+
+export interface GraphPoint {
+  readonly timeMin: number;
+  readonly cumulativeCarbohydrateG: number;
+  readonly rolling60CarbohydrateG: number;
+  readonly targetCumulativeG: number;
+}
+
+export interface NutritionPlanDetails {
+  readonly duration: DurationScenario;
+  readonly target: TargetRecommendation;
+  readonly supply: SupplyRequirement;
+  readonly schedule: readonly ScheduledNutritionEvent[];
+  readonly graph: readonly GraphPoint[];
+  readonly findings: readonly PlanFinding[];
 }
 
 export interface PlanPosition extends Coordinate {
@@ -54,6 +125,15 @@ export interface GelEvent extends PlanEventBase {
   readonly carbsG: number;
 }
 
+export interface PreStartEvent extends PlanEventBase {
+  readonly kind: "preStart";
+  readonly position: PlanPosition;
+  readonly gelTypeId: string;
+  readonly gelName: string;
+  readonly carbsG: number;
+  readonly waterMl: number;
+}
+
 export interface RefillEvent extends PlanEventBase {
   readonly kind: "refill";
   readonly position: PlanPosition;
@@ -85,7 +165,7 @@ export interface WarningEvent extends PlanEventBase {
   readonly endPosition?: PlanPosition;
 }
 
-export type PlanEvent = DrinkEvent | GelEvent | RefillEvent | WarningEvent;
+export type PlanEvent = DrinkEvent | GelEvent | PreStartEvent | RefillEvent | WarningEvent;
 
 export interface GelUsageSummary {
   readonly gelTypeId: string;
@@ -117,4 +197,5 @@ export interface PlanResult {
   /** Events are ordered by elapsed time, then by planner generation order. */
   readonly events: readonly PlanEvent[];
   readonly summary: PlanSummary;
+  readonly nutrition?: NutritionPlanDetails;
 }

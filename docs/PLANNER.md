@@ -2,6 +2,14 @@
 
 This document describes the current implementation in `src/planner/`, not the broader goals in `PLAN.md`.
 
+## Duration-aware nutrition pipeline
+
+`generatePlan` now also produces `result.nutrition` using pure planner modules. The pipeline chooses explicit expected time before comparable trail time and a kilometer-effort fallback (`distance km + ascent m / 100`), creates fast/expected/slow elapsed scenarios, and labels generic estimates low confidence. Expected duration selects the guideline range and a tolerance-limited target; unknown tested tolerance caps the generated recommendation at 45 g/h and repeatedly tested intake remains an upper cap.
+
+The pipeline derives reserve from slow duration, counts reliable tested aid-station servings separately, schedules general products in five-minute internal buckets, and moves product events within a 15-minute safe terrain window. Product selection is deterministic: inventory order, then product ID, break ties. The schedule uses a pre-start serving only for a tested 20-30 g gel when eligibility conditions are met. Graph points calculate discrete cumulative race intake, strict rolling 60-minute intake (`t - 60 < event <= t`), and target cumulative intake.
+
+The legacy route/flask event stream remains the map timeline while guided workflow inputs are expanded. It is retained for existing GPX and physical-flask behavior; its continuous drink display must not be interpreted as the duration-aware graph series.
+
 ## Timing model
 
 The model inserts `(0 m, 0 s)` and `(route total, finish time)` around the user anchors. Anchor distance and elapsed time must both increase strictly; anchors must lie inside the route and before the finish.

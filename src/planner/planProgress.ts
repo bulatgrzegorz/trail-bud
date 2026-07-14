@@ -13,6 +13,9 @@ export function estimateCarbsConsumedAtDistance(
   distanceM: number,
 ): number {
   return events.reduce((total, event) => {
+    if (event.kind === "preStart") {
+      return total + (distanceM >= 0 ? event.carbsG : 0);
+    }
     if (event.kind === "gel") {
       return total + (event.position.distanceM <= distanceM ? event.carbsG : 0);
     }
@@ -36,7 +39,8 @@ export function estimateCarbsPerHourAtDistance(
   elapsedSeconds: number,
 ): number {
   if (elapsedSeconds <= 0) return 0;
-  return estimateCarbsConsumedAtDistance(events, distanceM) / (elapsedSeconds / 3600);
+  const preStartCarbsG = events.reduce((sum, event) => sum + (event.kind === "preStart" ? event.carbsG : 0), 0);
+  return Math.max(0, estimateCarbsConsumedAtDistance(events, distanceM) - preStartCarbsG) / (elapsedSeconds / 3600);
 }
 
 export function buildCarbProgressSeries(
@@ -66,7 +70,7 @@ export function buildCarbProgressSeries(
       distanceM,
       elapsedSeconds,
       carbsG,
-      carbsPerHour: elapsedSeconds > 0 ? carbsG / (elapsedSeconds / 3600) : 0,
+      carbsPerHour: estimateCarbsPerHourAtDistance(events, distanceM, elapsedSeconds),
     };
   });
 }

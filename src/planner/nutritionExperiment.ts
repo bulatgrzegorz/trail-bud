@@ -9,6 +9,7 @@ export interface NutritionDraftGel {
   readonly distanceM: number;
   readonly carbsG: number;
   readonly name: string;
+  readonly preStart?: boolean;
 }
 
 export interface NutritionDraftDrink {
@@ -29,8 +30,8 @@ export interface NutritionDraftPoint {
 
 export function createNutritionDraft(events: readonly PlanEvent[]): readonly NutritionDraftItem[] {
   return events.flatMap((event): NutritionDraftItem[] => {
-    if (event.kind === "gel") {
-      return [{ id: `draft-${event.id}`, kind: "gel", distanceM: event.position.distanceM, carbsG: event.carbsG, name: event.gelName }];
+    if (event.kind === "gel" || event.kind === "preStart") {
+      return [{ id: `draft-${event.id}`, kind: "gel", distanceM: event.position.distanceM, carbsG: event.carbsG, name: event.gelName, preStart: event.kind === "preStart" }];
     }
     if (event.kind !== "drink") return [];
     const carbsG = event.allocations.reduce((sum, allocation) => sum + allocation.carbsG, 0);
@@ -61,6 +62,11 @@ export function totalDraftCarbs(items: readonly NutritionDraftItem[]): number {
   return items.reduce((total, item) => total + item.carbsG, 0);
 }
 
+function estimateDraftRaceCarbsAtDistance(items: readonly NutritionDraftItem[], distanceM: number): number {
+  const preStartCarbsG = items.reduce((sum, item) => sum + (item.kind === "gel" && item.preStart ? item.carbsG : 0), 0);
+  return Math.max(0, estimateDraftCarbsAtDistance(items, distanceM) - preStartCarbsG);
+}
+
 export function buildNutritionDraftSeries(
   items: readonly NutritionDraftItem[],
   timingModel: TimingModel,
@@ -79,6 +85,6 @@ export function buildNutritionDraftSeries(
   return [...distances].sort((a, b) => a - b).map((distanceM) => {
     const elapsedSeconds = timingModel.distanceToElapsedSeconds(distanceM);
     const carbsG = estimateDraftCarbsAtDistance(items, distanceM);
-    return { distanceM, elapsedSeconds, carbsG, carbsPerHour: elapsedSeconds > 0 ? carbsG / (elapsedSeconds / 3600) : 0 };
+    return { distanceM, elapsedSeconds, carbsG, carbsPerHour: elapsedSeconds > 0 ? estimateDraftRaceCarbsAtDistance(items, distanceM) / (elapsedSeconds / 3600) : 0 };
   });
 }

@@ -1,15 +1,17 @@
 import { useState } from "react";
-import type { PlannerTargets, RaceTiming, Route, TimingAnchor } from "../domain";
+import type { PlannerTargets, RaceTiming, Route, RunnerContext, TimingAnchor } from "../domain";
 
 interface Props {
   route: Route;
   timing: RaceTiming;
   targets: PlannerTargets;
+  runner: RunnerContext;
   onTimingChange(timing: RaceTiming): void;
   onTargetsChange(targets: PlannerTargets): void;
+  onRunnerChange(runner: RunnerContext): void;
 }
 
-export function TimingTargetsEditor({ route, timing, targets, onTimingChange, onTargetsChange }: Props) {
+export function TimingTargetsEditor({ route, timing, targets, runner, onTimingChange, onTargetsChange, onRunnerChange }: Props) {
   const [finishText, setFinishText] = useState(() => {
     const totalMinutes = Math.round(timing.finishTimeSeconds / 60);
     return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
@@ -38,6 +40,12 @@ export function TimingTargetsEditor({ route, timing, targets, onTimingChange, on
         <label>Carbohydrate (g / hour)<input type="number" min="0" step="5" value={targets.carbsPerHour} onChange={(event) => onTargetsChange({ ...targets, carbsPerHour: Number(event.target.value) })} /></label>
         <label>Fluid (ml / hour, optional)<input type="number" min="0" step="50" placeholder="Not set" value={targets.fluidMlPerHour ?? ""} onChange={(event) => onTargetsChange({ ...targets, fluidMlPerHour: event.target.value === "" ? undefined : Number(event.target.value) })} /></label>
       </div>
+      <div className="subsection-heading"><div><h4>Pre-start fuel</h4><p>Optional, familiar 20-30 g gel counted in the effective first hour.</p></div></div>
+      <div className="field-row target-fields">
+        <label>Pre-race meal<select value={runner.preRaceMeal} onChange={(event) => onRunnerChange({ ...runner, preRaceMeal: event.target.value as RunnerContext["preRaceMeal"] })}><option value="adequate">Adequate / 2+ hours ago</option><option value="recent_large">Large meal just completed</option><option value="unknown">Not sure</option></select></label>
+        <label className="checkbox-label"><input type="checkbox" checked={runner.considerPreStartGel === true} onChange={(event) => onRunnerChange({ ...runner, considerPreStartGel: event.target.checked })} /> Add a familiar pre-start gel</label>
+      </div>
+      {runner.considerPreStartGel && <p className="mix-dose">Suggested only for a familiar 20-30 g gel. It is normally taken 5-15 minutes before the start and counted in the effective first hour. A recent large meal may make it unnecessary.</p>}
       <div className="subsection-heading"><div><h4>Arrival anchors</h4><p>Optional known arrival estimates refine pacing between points.</p></div><button className="small-button" type="button" onClick={addAnchor}>Add anchor</button></div>
       {timing.anchors.length === 0 ? <p className="empty-copy compact">No anchors. Pace is distributed evenly by distance.</p> : (
         <div className="anchor-list">

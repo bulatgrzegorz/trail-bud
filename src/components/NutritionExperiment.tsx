@@ -57,6 +57,8 @@ export function NutritionExperiment({ route, timing, result }: Props) {
   const targetCarbsG = result.summary.plannedCarbsG - result.summary.carbohydrateBalanceG;
   const targetCarbsPerHour = durationHours > 0 ? targetCarbsG / durationHours : 0;
   const plannedCarbsG = totalDraftCarbs(items);
+  const preStartCarbsG = items.filter((item) => item.kind === "gel" && item.preStart).reduce((sum, item) => sum + item.carbsG, 0);
+  const racePlannedCarbsG = plannedCarbsG - preStartCarbsG;
   const maxCarbsG = Math.max(1, targetCarbsG, plannedCarbsG) * 1.12;
   const maxRate = Math.max(1, targetCarbsPerHour, ...series.map((point) => point.carbsPerHour)) * 1.12;
   const plotWidth = WIDTH - LEFT - RIGHT;
@@ -72,7 +74,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
     elapsedSeconds: timingModel.distanceToElapsedSeconds(cursorDistanceM),
     carbsG: estimateDraftCarbsAtDistance(items, cursorDistanceM),
     carbsPerHour: cursorDistanceM > 0
-      ? estimateDraftCarbsAtDistance(items, cursorDistanceM) / (timingModel.distanceToElapsedSeconds(cursorDistanceM) / 3600)
+      ? Math.max(0, estimateDraftCarbsAtDistance(items, cursorDistanceM) - preStartCarbsG) / (timingModel.distanceToElapsedSeconds(cursorDistanceM) / 3600)
       : 0,
   };
 
@@ -100,6 +102,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
     event.stopPropagation();
     event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
     setSelectedId(item.id);
+    if (item.kind === "gel" && item.preStart) return;
     const bounds = event.currentTarget.ownerSVGElement!.getBoundingClientRect();
     const viewX = (event.clientX - bounds.left) / bounds.width * WIDTH;
     const distanceM = clamp((viewX - LEFT) / plotWidth * route.totalDistanceM, 0, route.totalDistanceM);
@@ -109,7 +112,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
     const distanceM = distanceFromPointer(event);
     const elapsedSeconds = timingModel.distanceToElapsedSeconds(distanceM);
     const carbsG = estimateDraftCarbsAtDistance(items, distanceM);
-    setHovered({ distanceM, elapsedSeconds, carbsG, carbsPerHour: elapsedSeconds > 0 ? carbsG / (elapsedSeconds / 3600) : 0 });
+    setHovered({ distanceM, elapsedSeconds, carbsG, carbsPerHour: elapsedSeconds > 0 ? Math.max(0, carbsG - preStartCarbsG) / (elapsedSeconds / 3600) : 0 });
     if (!drag.current || drag.current.pointerId !== event.pointerId) return;
     const deltaM = distanceM - drag.current.startDistanceM;
     const original = drag.current.item;
@@ -129,7 +132,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
     <section className="nutrition-lab" aria-labelledby="nutrition-lab-title">
       <div className="nutrition-lab-heading">
         <div><span className="lab-tag">EXPERIMENT</span><div><h3 id="nutrition-lab-title">Build your own carb rhythm</h3><p>Click a course position, add fuel, then drag it. This sandbox does not change the generated plan.</p></div></div>
-        <div className="lab-balance"><span>Plan total {plannedCarbsG.toFixed(0)} g · target {targetCarbsG.toFixed(0)} g</span><strong>{durationHours > 0 ? Math.round(plannedCarbsG / durationHours) : 0} g/h overall</strong><em className={plannedCarbsG < targetCarbsG ? "negative" : ""}>{plannedCarbsG >= targetCarbsG ? "+" : ""}{Math.round(plannedCarbsG - targetCarbsG)} g race balance</em></div>
+        <div className="lab-balance"><span>Race plan {racePlannedCarbsG.toFixed(0)} g · target {targetCarbsG.toFixed(0)} g{preStartCarbsG ? ` · +${preStartCarbsG.toFixed(0)} g pre-start` : ""}</span><strong>{durationHours > 0 ? Math.round(racePlannedCarbsG / durationHours) : 0} g/h during race</strong><em className={racePlannedCarbsG < targetCarbsG ? "negative" : ""}>{racePlannedCarbsG >= targetCarbsG ? "+" : ""}{Math.round(racePlannedCarbsG - targetCarbsG)} g race balance</em></div>
       </div>
       <div className="lab-toolbar">
         <div className="lab-position"><span>Place at</span><strong>km {(cursorDistanceM / 1_000).toFixed(1)}</strong><small>{formatTime(timingModel.distanceToElapsedSeconds(cursorDistanceM))}</small></div>
@@ -154,7 +157,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
           <polyline className="chart-rate-line" points={ratePoints} />
           <line className="lab-place-line" x1={x(cursorDistanceM)} x2={x(cursorDistanceM)} y1={TOP} y2={TOP + plotHeight} />
           {items.filter((item) => item.kind === "drink").map((item) => <g key={item.id} className={`lab-drink${item.id === selectedId ? " selected" : ""}`} onPointerDown={(event) => beginDrag(event, item)}><line x1={x(item.fromDistanceM)} x2={x(item.toDistanceM)} y1={TOP + plotHeight + 17} y2={TOP + plotHeight + 17} /><circle cx={x(item.fromDistanceM)} cy={TOP + plotHeight + 17} r="4" /><circle cx={x(item.toDistanceM)} cy={TOP + plotHeight + 17} r="4" /></g>)}
-          {items.filter((item) => item.kind === "gel").map((item) => <circle key={item.id} className={`lab-gel${item.id === selectedId ? " selected" : ""}`} cx={x(item.distanceM)} cy={carbsY(estimateDraftCarbsAtDistance(items, item.distanceM))} r="7" onPointerDown={(event) => beginDrag(event, item)} />)}
+          {items.filter((item) => item.kind === "gel").map((item) => <circle key={item.id} className={`lab-gel${item.id === selectedId ? " selected" : ""}`} cx={x(item.distanceM)} cy={carbsY(estimateDraftCarbsAtDistance(items, item.distanceM))} r={item.preStart ? 9 : 7} onPointerDown={(event) => beginDrag(event, item)}><title>{item.preStart ? `Pre-start: ${item.name}` : item.name} · {item.carbsG} g</title></circle>)}
           {hovered && <g className="chart-cursor"><line x1={x(hovered.distanceM)} x2={x(hovered.distanceM)} y1={TOP} y2={TOP + plotHeight} /><circle cx={x(hovered.distanceM)} cy={carbsY(hovered.carbsG)} r="5" /><circle className="rate-dot" cx={x(hovered.distanceM)} cy={rateY(hovered.carbsPerHour)} r="5" /></g>}
         </svg>
         <div className="lab-readout" aria-live="polite"><span>By km {(active.distanceM / 1_000).toFixed(1)} · {formatTime(active.elapsedSeconds)}</span><strong>{Math.round(active.carbsG)} g consumed by here · {Math.round(active.carbsPerHour)} g/h</strong><small>Whole-race plan remains {Math.round(plannedCarbsG)} g</small></div>
@@ -163,7 +166,7 @@ export function NutritionExperiment({ route, timing, result }: Props) {
       {selected && <div className="lab-selection">
         <div><span>Selected</span><strong>{selected.name} · {selected.carbsG} g</strong></div>
         <label>Carbs (g)<input type="number" min="0" step="1" value={selected.carbsG} onChange={(event) => updateItem(selected.id, (item) => ({ ...item, carbsG: Math.max(0, Number(event.target.value)) }))} /></label>
-        {selected.kind === "gel" ? <label>At km<input type="number" min="0" max={route.totalDistanceM / 1_000} step="0.1" value={(selected.distanceM / 1_000).toFixed(1)} onChange={(event) => updateItem(selected.id, (item) => item.kind === "gel" ? { ...item, distanceM: clamp(Number(event.target.value) * 1_000, 0, route.totalDistanceM) } : item)} /></label> : <>
+        {selected.kind === "gel" ? selected.preStart ? <span>At -10 min before the start</span> : <label>At km<input type="number" min="0" max={route.totalDistanceM / 1_000} step="0.1" value={(selected.distanceM / 1_000).toFixed(1)} onChange={(event) => updateItem(selected.id, (item) => item.kind === "gel" ? { ...item, distanceM: clamp(Number(event.target.value) * 1_000, 0, route.totalDistanceM) } : item)} /></label> : <>
           <label>From km<input type="number" min="0" max={selected.toDistanceM / 1_000} step="0.1" value={(selected.fromDistanceM / 1_000).toFixed(1)} onChange={(event) => updateItem(selected.id, (item) => item.kind === "drink" ? { ...item, fromDistanceM: clamp(Number(event.target.value) * 1_000, 0, item.toDistanceM) } : item)} /></label>
           <label>To km<input type="number" min={selected.fromDistanceM / 1_000} max={route.totalDistanceM / 1_000} step="0.1" value={(selected.toDistanceM / 1_000).toFixed(1)} onChange={(event) => updateItem(selected.id, (item) => item.kind === "drink" ? { ...item, toDistanceM: clamp(Number(event.target.value) * 1_000, item.fromDistanceM, route.totalDistanceM) } : item)} /></label>
         </>}

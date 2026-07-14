@@ -7,6 +7,8 @@ function eventLabel(event: PlanEvent): string {
       return `${event.allocations.length} flask allocation`;
     case "gel":
       return event.gelName;
+    case "preStart":
+      return event.gelName;
     case "refill":
       return event.aidStationName;
     case "warning":

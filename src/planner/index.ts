@@ -1,4 +1,11 @@
 export { generatePlan } from "./generatePlan";
+export { estimateDurationScenarios } from "./durationEstimate";
+export { guidelineRange, selectCarbohydrateTarget } from "./targetSelection";
+export { selectPreStartStrategy } from "./preStartPlan";
+export { calculateSupplyRequirement } from "./inventoryPlan";
+export { buildCarbohydrateSchedule } from "./nutritionScheduler";
+export { validateNutritionPlan } from "./planValidation";
+export { buildNutritionGraph } from "./planProgressV2";
 export { buildCarbProgressSeries, estimateCarbsConsumedAtDistance, estimateCarbsPerHourAtDistance } from "./planProgress";
 export type { CarbProgressPoint } from "./planProgress";
 export { buildNutritionDraftSeries, createNutritionDraft, estimateDraftCarbsAtDistance, totalDraftCarbs } from "./nutritionExperiment";

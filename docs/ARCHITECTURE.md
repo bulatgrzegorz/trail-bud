@@ -10,7 +10,7 @@ The core GPX, geometry, validation, and planning modules are plain TypeScript an
 
 - `src/domain/` defines shared data contracts. Its `index.ts` is the public type barrel.
 - `src/gpx/` parses GPX and performs route-distance geometry. It may depend on domain contracts, but not UI or planner code.
-- `src/planner/` validates inputs, creates the timing model, generates hydration and carbohydrate events, summarizes a plan, and estimates on-course carbohydrate progress. It depends on domain contracts, not React.
+- `src/planner/` validates inputs, estimates duration scenarios, selects tolerance-limited targets, calculates reserve, builds five-minute nutrition schedules and graph series, and retains the route/flask event planner for map rendering. It depends on domain contracts, not React.
 - `src/components/` contains forms, Leaflet maps, diagnostics, and result presentation. Components consume domain contracts and public `gpx`/`planner` exports.
 - `src/App.tsx` coordinates upload, editable state, validation, generation, and result snapshots.
 - `src/main.tsx` mounts the app and imports global Leaflet and application CSS.
@@ -23,7 +23,7 @@ Keep algorithms out of components when they can be deterministic domain operatio
 2. `App` stores the route and editable timing, target, inventory, carb-mix, and aid-station state.
 3. Map clicks are projected onto actual route segments. Exact-distance station input bypasses projection; station coordinates are interpolated when rendered.
 4. `validatePlannerInputs` runs on the assembled `PlannerInputs`. Invalid values disable generation and are displayed by field path.
-5. `generatePlan` validates again, builds a bidirectional timing model, runs hydration first, then lets carbohydrate planning account for generated drink carbohydrates.
+5. `generatePlan` validates again, builds a bidirectional timing model, runs the legacy hydration/map event pass, and independently assembles duration, target, reserve, five-minute schedule, graph, and structured findings in `result.nutrition`.
 6. Hydration and carbohydrate event lists are combined and sorted by elapsed time. Summary values are derived from the generated events and planner totals.
 7. `PlanResults` renders the immutable result and the timing/station snapshots captured at generation.
 
@@ -37,7 +37,7 @@ Keep algorithms out of components when they can be deterministic domain operatio
 
 Liquids are a discriminated union. Water always has zero carbohydrates. Carb drinks have a name and positive `carbsPer100Ml`. A flask records capacity, starting volume, display color, and starting liquid. An aid station independently declares water and an optional carb drink.
 
-`PlannerInputs` combines those values and can override the default 900-second guidance interval. `PlanResult` contains ordered events and a summary; it does not mutate or retain planner state.
+`PlannerInputs` combines those values and can override the default 900-second guidance interval. Optional `RunnerContext`, `DurationEstimateInput`, general `NutritionProduct` inventory, and terrain segments support the duration-aware nutrition pipeline. `PlanResult` contains ordered map events, a summary, and immutable `nutrition` details; it does not mutate or retain planner state.
 
 ## Generated event model
 

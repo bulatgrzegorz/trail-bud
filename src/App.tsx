@@ -8,6 +8,7 @@ import type {
   PlannerInputs,
   PlannerTargets,
   RaceTiming,
+  RunnerContext,
   Route,
 } from "./domain";
 import { carbMixLiquid } from "./domain";
@@ -80,6 +81,7 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [timing, setTiming] = useState<RaceTiming>({ finishTimeSeconds: 8 * 3600, anchors: [] });
   const [targets, setTargets] = useState<PlannerTargets>({ carbsPerHour: 60 });
+  const [runner, setRunner] = useState<RunnerContext>({ goal: "completion", effort: "moderate", highestTestedCarbohydrateGPerHour: 60, preRaceMeal: "adequate", considerPreStartGel: false, adultConfirmed: true });
   const [carbMix, setCarbMix] = useState<CarbMixRecipe>(DEFAULT_CARB_MIX);
   const [flasks, setFlasks] = useState<readonly Flask[]>(DEFAULT_FLASKS);
   const [gels, setGels] = useState<readonly GelType[]>(DEFAULT_GELS);
@@ -124,6 +126,10 @@ export default function App() {
     changed();
     setTargets(next);
   };
+  const updateRunner = (next: RunnerContext) => {
+    changed();
+    setRunner(next);
+  };
   const updateFlasks = (next: readonly Flask[]) => {
     changed();
     setFlasks(next);
@@ -149,7 +155,7 @@ export default function App() {
   };
 
   const inputs: PlannerInputs | undefined = route
-    ? { route, timing, targets, inventory: { flasks, gels, carbMix }, aidStations }
+    ? { route, timing, targets, inventory: { flasks, gels, carbMix }, aidStations, runner, durationEstimate: { expectedHours: timing.finishTimeSeconds / 3600, distanceKm: route.totalDistanceM / 1000, ascentM: routeStats(route).gainM } }
     : undefined;
   const validation = inputs ? validatePlannerInputs(inputs) : undefined;
   const stats = route ? routeStats(route) : undefined;
@@ -240,7 +246,7 @@ export default function App() {
                 <p>Use targets you have practiced in training.</p>
               </div>
               <div className="config-grid">
-                <TimingTargetsEditor route={route} timing={timing} targets={targets} onTimingChange={updateTiming} onTargetsChange={updateTargets} />
+                <TimingTargetsEditor route={route} timing={timing} targets={targets} runner={runner} onTimingChange={updateTiming} onTargetsChange={updateTargets} onRunnerChange={updateRunner} />
                  <InventoryEditor carbMix={carbMix} flasks={flasks} gels={gels} onCarbMixChange={updateCarbMix} onFlasksChange={updateFlasks} onGelsChange={updateGels} />
               </div>
             </section>
@@ -268,7 +274,7 @@ export default function App() {
       </main>
 
       <footer className="disclaimer">
-        <strong>Safety note:</strong> This tool provides planning assistance, not medical advice. You are responsible for choosing targets appropriate to your health, experience, conditions, and race requirements.
+        <strong>Safety note:</strong> This plan is an estimate for a healthy adult based on the information provided. Test it progressively in training. Weather, pace, illness, medications, gastrointestinal tolerance, and race conditions can change your needs. Do not use an automated plan to manage a medical condition. Seek race medical help for severe or worsening symptoms.
       </footer>
     </div>
   );

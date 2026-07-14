@@ -70,7 +70,7 @@ describe("generatePlan", () => {
     const inputs = normalInputs();
     const result = generatePlan({
       ...inputs,
-      targets: { fluidMlPerHour: 1_000, carbsPerHour: 100 },
+      targets: { fluidMlPerHour: 1_000, carbsPerHour: 90 },
       inventory: {
         flasks: [{ ...inputs.inventory.flasks[0], startingVolumeMl: 250 }],
         gels: [{ id: "only", name: "Only gel", carbsG: 25, quantity: 1 }],
@@ -194,5 +194,57 @@ describe("generatePlan", () => {
     expect(validation.errors.map((error) => error.field)).toContain("timing.finishTimeSeconds");
     expect(validation.errors.map((error) => error.field)).toContain("inventory.flasks[0].startingVolumeMl");
     expect(() => generatePlan(invalid)).toThrow(TypeError);
+  });
+
+  it("shows an explicitly selected pre-start gel at the start and does not relabel it as a 15-minute race gel", () => {
+    const inputs = normalInputs();
+    const result = generatePlan({
+      ...inputs,
+      runner: {
+        goal: "performance",
+        effort: "high",
+        highestTestedCarbohydrateGPerHour: 50,
+        preRaceMeal: "adequate",
+        considerPreStartGel: true,
+        adultConfirmed: true,
+      },
+    });
+
+    const preStart = result.events.find((event) => event.kind === "preStart");
+    expect(preStart?.position).toMatchObject({ distanceM: 0, elapsedSeconds: -600 });
+    expect(result.events.filter((event) => event.kind === "gel").some((event) => event.position.elapsedSeconds === 900)).toBe(false);
+    expect(result.nutrition?.schedule.find((event) => event.source === "pre_start")?.timeMin).toBe(-10);
+  });
+
+  it("continues using a 40 g gel type after a separate 25 g pre-start gel is consumed", () => {
+    const inputs = normalInputs();
+    const result = generatePlan({
+      ...inputs,
+      timing: { finishTimeSeconds: 13_500, anchors: [] },
+      targets: { carbsPerHour: 60, fluidMlPerHour: 500 },
+      inventory: {
+        ...inputs.inventory,
+        gels: [
+          { id: "gel-40", name: "Race gel", carbsG: 40, quantity: 8 },
+          { id: "gel-25", name: "Pre-start gel", carbsG: 25, quantity: 1 },
+        ],
+      },
+      runner: {
+        goal: "performance",
+        effort: "high",
+        highestTestedCarbohydrateGPerHour: 60,
+        preRaceMeal: "adequate",
+        considerPreStartGel: true,
+        adultConfirmed: true,
+      },
+    });
+
+    expect(result.events.find((event) => event.kind === "preStart")?.gelTypeId).toBe("gel-25");
+    expect(result.events.filter((event) => event.kind === "gel").some((event) => event.gelTypeId === "gel-40")).toBe(true);
+    expect(result.summary.gels).toEqual(expect.arrayContaining([
+      expect.objectContaining({ gelTypeId: "gel-40", used: expect.any(Number) }),
+      expect.objectContaining({ gelTypeId: "gel-25", used: 1, remaining: 0 }),
+    ]));
+    expect(result.summary.averageCarbsPerHour).toBeGreaterThan(40);
   });
 });

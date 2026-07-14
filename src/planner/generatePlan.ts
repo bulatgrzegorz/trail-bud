@@ -1,6 +1,13 @@
-import type { PlanEvent, PlannerInputs, PlanResult } from "../domain";
+import type { NutritionProduct, PlanEvent, PlannerInputs, PlanResult, RunnerContext } from "../domain";
 import { buildCarbohydratePlan } from "./carbohydratePlan";
+import { estimateDurationScenarios } from "./durationEstimate";
 import { buildHydrationPlan } from "./hydrationPlan";
+import { calculateSupplyRequirement } from "./inventoryPlan";
+import { validateNutritionPlan } from "./planValidation";
+import { buildNutritionGraph } from "./planProgressV2";
+import { selectPreStartStrategy } from "./preStartPlan";
+import { buildCarbohydrateSchedule } from "./nutritionScheduler";
+import { selectCarbohydrateTarget } from "./targetSelection";
 import { createTimingModel } from "./timingModel";
 import { validatePlannerInputs } from "./validation";
 
@@ -10,19 +17,44 @@ function eventTime(event: PlanEvent): number {
   return event.position.elapsedSeconds;
 }
 
+function legacyProducts(inputs: PlannerInputs): readonly NutritionProduct[] {
+  return inputs.products ?? [
+    ...inputs.inventory.gels.map((gel) => ({ id: gel.id, name: gel.name, form: "gel" as const, carbohydrateG: gel.carbsG, quantity: gel.quantity, testedByRunner: true, giTolerance: "good" as const, waterRequiredMl: 200 })),
+    ...inputs.inventory.flasks.filter((flask) => flask.liquid.kind === "carbDrink").map((flask) => ({ id: `flask-${flask.id}`, name: flask.liquid.name, form: "drink_mix" as const, carbohydrateG: flask.liquid.carbsPer100Ml * flask.startingVolumeMl / 100, fluidMl: flask.startingVolumeMl, quantity: 1, testedByRunner: true, giTolerance: "good" as const })),
+  ];
+}
+
+function defaultRunner(inputs: PlannerInputs): RunnerContext {
+  return inputs.runner ?? { goal: "completion", effort: "moderate", highestTestedCarbohydrateGPerHour: inputs.targets.carbsPerHour, preRaceMeal: "unknown", adultConfirmed: true };
+}
+
 export function generatePlan(inputs: PlannerInputs): PlanResult {
   const validation = validatePlannerInputs(inputs);
   if (!validation.valid) {
     throw new TypeError(`Invalid planner inputs: ${validation.errors.map((error) => `${error.field}: ${error.message}`).join("; ")}`);
   }
 
-  const model = createTimingModel(inputs.route, inputs.timing);
-  const hydration = buildHydrationPlan(inputs, model);
-  const carbohydrate = buildCarbohydratePlan(inputs, model, hydration.drinkEvents);
-  const indexedEvents = [...hydration.events, ...carbohydrate.events].map((event, index) => ({ event, index }));
-  indexedEvents.sort((a, b) => eventTime(a.event) - eventTime(b.event) || a.index - b.index);
-
   const durationHours = inputs.timing.finishTimeSeconds / 3600;
+  const runner = defaultRunner(inputs);
+  const duration = estimateDurationScenarios(inputs.durationEstimate ?? {
+    expectedHours: durationHours,
+    distanceKm: inputs.route.totalDistanceM / 1000,
+    ascentM: 0,
+  });
+  const target = selectCarbohydrateTarget(runner, duration.expectedHours);
+  const products = legacyProducts(inputs);
+  const preStart = selectPreStartStrategy(runner, duration.expectedHours, target, products);
+  const preStartGelIndex = preStart ? inputs.inventory.gels.findIndex((gel) => gel.id === preStart.productId) : -1;
+  const raceInputs = preStartGelIndex < 0 ? inputs : {
+    ...inputs,
+    inventory: {
+      ...inputs.inventory,
+      gels: inputs.inventory.gels.map((gel, index) => index === preStartGelIndex ? { ...gel, quantity: gel.quantity - 1 } : gel),
+    },
+  };
+  const model = createTimingModel(inputs.route, inputs.timing);
+  const hydration = buildHydrationPlan(raceInputs, model);
+  const carbohydrate = buildCarbohydratePlan(raceInputs, model, hydration.drinkEvents, preStart?.carbohydrateG ?? 0);
   const targetFluidMl = durationHours * (inputs.targets.fluidMlPerHour ?? 0);
   const targetCarbsG = durationHours * inputs.targets.carbsPerHour;
   const plannedCarbsG = hydration.drinkCarbsG + carbohydrate.gelCarbsG;
@@ -36,6 +68,30 @@ export function generatePlan(inputs: PlannerInputs): PlanResult {
   const fluidBalanceMl = inputs.targets.fluidMlPerHour === undefined
     ? 0
     : hydration.plannedFluidMl - targetFluidMl;
+
+  const supply = calculateSupplyRequirement(products, duration.slowHours, target.selectedGPerHour);
+  const schedule = buildCarbohydrateSchedule(products, duration.expectedHours, target.selectedGPerHour, inputs.terrain ?? [], preStart);
+  const findings = [...validateNutritionPlan(runner, products, target, supply, schedule)];
+  if (duration.confidence === "low") findings.push({ code: "low-duration-confidence", level: "warning" });
+  if (target.selectedGPerHour === 0) findings.push({ code: "race-too-short-to-require-fueling", level: "info" });
+
+  const displayedEvents: PlanEvent[] = [
+    ...hydration.events,
+    ...carbohydrate.events,
+    ...(preStart ? [
+    {
+      id: "pre-start-gel",
+      kind: "preStart" as const,
+      position: { ...model.coordinateAtDistance(0), distanceM: 0, elapsedSeconds: preStart.timeMin * 60 },
+      gelTypeId: preStart.productId ?? "pre-start",
+      gelName: preStart.productName,
+      carbsG: preStart.carbohydrateG,
+      waterMl: preStart.fluidMl,
+    },
+    ] : []),
+  ];
+  const indexedEvents = displayedEvents.map((event, index) => ({ event, index }));
+  indexedEvents.sort((a, b) => eventTime(a.event) - eventTime(b.event) || a.index - b.index);
 
   return {
     events: indexedEvents.map(({ event }) => event),
@@ -53,8 +109,8 @@ export function generatePlan(inputs: PlannerInputs): PlanResult {
       gels: inputs.inventory.gels.map((gel, index) => ({
         gelTypeId: gel.id,
         gelName: gel.name,
-        used: carbohydrate.gelUsage[index],
-        remaining: gel.quantity - carbohydrate.gelUsage[index],
+        used: carbohydrate.gelUsage[index] + (index === preStartGelIndex ? 1 : 0),
+        remaining: gel.quantity - carbohydrate.gelUsage[index] - (index === preStartGelIndex ? 1 : 0),
       })),
       longestLegWithoutRefillM,
       assumptions: [
@@ -64,7 +120,15 @@ export function generatePlan(inputs: PlannerInputs): PlanResult {
         "Compatible flask contents are preserved during refills; carb-dense matching contents are refilled before water. Gel selection minimizes the remaining cumulative carbohydrate deficit.",
         "Changing an incompatible flask liquid requires consuming or discarding its prior contents.",
       ],
-      feasible: !hydration.hasError && !carbohydrate.hasError && fluidBalanceMl >= -1e-7,
+      feasible: !hydration.hasError && !carbohydrate.hasError && !findings.some((finding) => finding.level === "error") && fluidBalanceMl >= -1e-7,
+    },
+    nutrition: {
+      duration,
+      target,
+      supply,
+      schedule,
+      graph: buildNutritionGraph(schedule, target.selectedGPerHour, duration.expectedHours),
+      findings,
     },
   };
 }

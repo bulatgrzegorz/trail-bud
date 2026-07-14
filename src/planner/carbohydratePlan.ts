@@ -8,7 +8,7 @@ export interface CarbohydratePlanResult {
   readonly hasError: boolean;
 }
 
-export function buildCarbohydratePlan(inputs: PlannerInputs, model: TimingModel, drinkEvents: readonly DrinkEvent[]): CarbohydratePlanResult {
+export function buildCarbohydratePlan(inputs: PlannerInputs, model: TimingModel, drinkEvents: readonly DrinkEvent[], effectiveFirstHourPreStartCarbsG = 0): CarbohydratePlanResult {
   const remaining = inputs.inventory.gels.map((gel) => gel.quantity);
   const used = inputs.inventory.gels.map(() => 0);
   const events: (GelEvent | WarningEvent)[] = [];
@@ -28,7 +28,8 @@ export function buildCarbohydratePlan(inputs: PlannerInputs, model: TimingModel,
       drinkCarbsG += drink.allocations.reduce((sum, allocation) => sum + allocation.carbsG, 0);
     }
     const targetG = checkpoint * inputs.targets.carbsPerHour / 3600;
-    let deficitG = targetG - drinkCarbsG - gelCarbsG;
+    const preStartCreditG = checkpoint <= 45 * 60 ? effectiveFirstHourPreStartCarbsG : 0;
+    let deficitG = targetG - drinkCarbsG - gelCarbsG - preStartCreditG;
     while (deficitG > 0) {
       const available = inputs.inventory.gels
         .map((gel, index) => ({ gel, index }))

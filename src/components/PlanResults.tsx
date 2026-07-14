@@ -16,6 +16,7 @@ interface Props {
 }
 
 function formatTime(seconds: number): string {
+  if (seconds < 0) return `-${formatTime(Math.abs(seconds))}`;
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
@@ -33,6 +34,7 @@ function eventLabel(event: PlanEvent): string {
     return `Drink ${allocations}`;
   }
   if (event.kind === "gel") return `Take ${event.gelName} (${Math.round(event.carbsG)} g carbs)`;
+  if (event.kind === "preStart") return `Before the start, take ${event.gelName} (${Math.round(event.carbsG)} g carbs)${event.waterMl ? ` with ${Math.round(event.waterMl)} ml water` : ""}`;
   if (event.kind === "refill") return `At ${event.aidStationName}, refill ${event.flaskName} with ${Math.round(event.volumeMl)} ml ${event.liquid.name}${event.requiresEmptyFlask ? "; empty it first" : ""}`;
   return event.message;
 }
@@ -113,6 +115,7 @@ function PlanMap({ route, timing, aidStations, events, selectedId, onSelect }: {
           return <CircleMarker key={station.id} center={[point.latitude, point.longitude]} radius={station.id === selectedAidStationId ? 11 : 8} pathOptions={{ color: "#f8f5e9", weight: 3, fillColor: "#183029", fillOpacity: 1 }} bubblingMouseEvents={false} eventHandlers={refill ? { click: () => onSelect(refill.id) } : undefined}><Popup><strong>{station.name}</strong><br />km {(station.distanceM / 1000).toFixed(1)}</Popup></CircleMarker>;
         })}
         {events.filter((event) => event.kind === "gel").map((event) => <CircleMarker key={event.id} center={[event.position.latitude, event.position.longitude]} radius={event.id === selectedId ? 10 : 7} pathOptions={{ color: "#fff7d6", weight: 3, fillColor: "#d89b24", fillOpacity: 1 }} bubblingMouseEvents={false} eventHandlers={{ click: () => onSelect(event.id) }}><Popup><strong>{event.gelName}</strong><br />km {(event.position.distanceM / 1000).toFixed(1)} · {formatTime(event.position.elapsedSeconds)}<br />{Math.round(event.carbsG)} g carbohydrate</Popup></CircleMarker>)}
+        {events.filter((event) => event.kind === "preStart").map((event) => <CircleMarker key={event.id} center={[event.position.latitude, event.position.longitude]} radius={event.id === selectedId ? 11 : 8} pathOptions={{ color: "#fff7d6", weight: 3, fillColor: "#8b5a16", fillOpacity: 1 }} bubblingMouseEvents={false} eventHandlers={{ click: () => onSelect(event.id) }}><Popup><strong>Pre-start: {event.gelName}</strong><br />{formatTime(event.position.elapsedSeconds)} at the start<br />{Math.round(event.carbsG)} g carbohydrate</Popup></CircleMarker>)}
         {events.filter((event): event is WarningEvent & { position: NonNullable<WarningEvent["position"]> } => event.kind === "warning" && Boolean(event.position)).map((event) => <CircleMarker key={event.id} center={[event.position.latitude, event.position.longitude]} radius={event.id === selectedId ? 10 : 7} pathOptions={{ color: "#fff", weight: 2, fillColor: event.severity === "error" ? "#a33a2b" : "#d2693c", fillOpacity: 1 }} bubblingMouseEvents={false} eventHandlers={{ click: () => onSelect(event.id) }}><Popup>{event.message}</Popup></CircleMarker>)}
       </MapContainer>
       <div className={`map-progress${hovered ? " is-active" : ""}`} aria-live="polite">
@@ -133,7 +136,7 @@ export function PlanResults({ route, timing, aidStations, result, stale }: Props
     <section id="plan-results" className="results section-wrap" aria-labelledby="results-title">
       <div className="section-heading results-heading">
         <div><p className="step-label">04 / Course plan</p><h2 id="results-title">Your trail fuel plan</h2></div>
-        <span className={`feasibility ${result.summary.feasible ? "is-feasible" : "is-infeasible"}`}>{result.summary.feasible ? "Targets covered" : "Needs attention"}</span>
+        <span className={`feasibility ${result.summary.feasible ? "is-feasible" : "is-infeasible"}`}>{result.summary.feasible ? "Logistics covered" : "Needs attention"}</span>
       </div>
       {stale && <div className="alert alert-warning" role="status"><strong>Inputs changed.</strong> These results show the last generated plan. Generate again to update them.</div>}
       <div className="summary-grid">
@@ -149,7 +152,7 @@ export function PlanResults({ route, timing, aidStations, result, stale }: Props
           <ol className="timeline">
             {result.events.map((event) => {
               const point = eventPosition(event);
-              const type = event.kind === "drink" ? "DRINK" : event.kind === "gel" ? "GEL" : event.kind === "refill" ? "AID" : event.severity.toUpperCase();
+              const type = event.kind === "drink" ? "DRINK" : event.kind === "gel" ? "GEL" : event.kind === "preStart" ? "PRE-START" : event.kind === "refill" ? "AID" : event.severity.toUpperCase();
               return <li key={event.id} id={`timeline-${event.id}`}><button type="button" className={`${event.kind}${selectedId === event.id ? " selected" : ""}`} onClick={() => setSelectedId(event.id)} aria-pressed={selectedId === event.id}><span className="timeline-meta"><b>{type}</b>{point ? `${formatTime(point.elapsedSeconds)} · km ${(point.distanceM / 1000).toFixed(1)}` : "General warning"}</span><span>{eventLabel(event)}</span>{event.kind === "drink" && <small>to km {(event.to.distanceM / 1000).toFixed(1)} · {formatTime(event.to.elapsedSeconds)}</small>}</button></li>;
             })}
           </ol>
@@ -157,11 +160,18 @@ export function PlanResults({ route, timing, aidStations, result, stale }: Props
       </div>
       <CarbProgressChart route={route} timing={timing} result={result} />
       <NutritionExperiment route={route} timing={timing} result={result} />
+      {result.nutrition && <div className="detail-grid">
+        <article className="detail-card"><h3>Duration and target</h3><p><strong>{result.nutrition.duration.expectedHours.toFixed(1)} h expected</strong> ({result.nutrition.duration.fastHours.toFixed(1)}-{result.nutrition.duration.slowHours.toFixed(1)} h) · {result.nutrition.duration.confidence} confidence</p><p>{result.nutrition.target.guidelineLowGPerHour}-{result.nutrition.target.guidelineHighGPerHour} g/h guideline; <strong>{result.nutrition.target.selectedGPerHour} g/h selected</strong>.</p>{result.nutrition.target.caps.map((cap) => <p key={cap}>{cap}</p>)}</article>
+        <article className="detail-card"><h3>Slow-day supply</h3><p><strong>{Math.round(result.nutrition.supply.requiredCarbohydrateG)} g required</strong>, including {Math.round(result.nutrition.supply.reserveCarbohydrateG)} g reserve.</p><p>{Math.round(result.nutrition.supply.carriedCarbohydrateG)} g carried; {Math.round(result.nutrition.supply.reliableAidStationCarbohydrateG)} g reliably available at aid stations.</p></article>
+        <article className="detail-card"><h3>Pre-start</h3>{result.nutrition.schedule.find((event) => event.source === "pre_start") ? (() => { const event = result.nutrition!.schedule.find((item) => item.source === "pre_start")!; return <p><strong>{event.productName}</strong> at 10 minutes before the start: {Math.round(event.carbohydrateG)} g carbohydrate{event.fluidMl ? ` with ${Math.round(event.fluidMl)} mL water` : ""}. This is included in the effective first-hour total.</p>; })() : <p>No pre-start gel is recommended for the current meal, duration, preference, or familiar-product inputs.</p>}</article>
+        <article className="detail-card"><h3>Race-day response</h3><p>Mild fullness: slow briefly, use smaller sips, and resume gradually.</p><p>Nausea or bloating: reduce bolus size, use water or lower-concentration sources, and never double a missed serving.</p><p><strong>Stop automated prompts and seek race medical support</strong> for repeated vomiting, severe pain, blood in stool, confusion, inability to keep fluid down, or worsening symptoms.</p></article>
+      </div>}
       <div className="detail-grid">
         <article className="detail-card"><h3>Inventory usage</h3><p>Starting fluid: <strong>{Math.round(result.summary.startingFluidMl)} ml</strong> · Refilled: <strong>{Math.round(result.summary.refilledFluidMl)} ml</strong></p>{result.summary.gels.length ? <ul>{result.summary.gels.map((gel) => <li key={gel.gelTypeId}><span>{gel.gelName}</span><strong>{gel.used} used / {gel.remaining} left</strong></li>)}</ul> : <p>No gels configured.</p>}</article>
         <article className={`detail-card warning-card${warnings.length ? " has-warnings" : ""}`}><h3>Warnings</h3>{warnings.length ? <ul>{warnings.map((warning) => <li key={warning.id}><button type="button" onClick={() => setSelectedId(warning.id)}>{warning.message}</button></li>)}</ul> : <p>No planner warnings. Conditions and your needs can still change on race day.</p>}</article>
         <article className="detail-card"><h3>Model assumptions</h3><ul>{result.summary.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul></article>
       </div>
+      <p className="disclaimer"><strong>Safety note:</strong> This plan is an estimate for a healthy adult based on the information provided. Test it progressively in training. Weather, pace, illness, medications, gastrointestinal tolerance, and race conditions can change your needs. Do not use an automated plan to manage a medical condition. Seek race medical help for severe or worsening symptoms.</p>
     </section>
   );
 }

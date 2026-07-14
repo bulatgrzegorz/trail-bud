@@ -7,6 +7,14 @@ export type {
   Inventory,
   Liquid,
   PlannerTargets,
+  ProductForm,
+  GiTolerance,
+  NutritionProduct,
+  RunnerGoal,
+  Effort,
+  RunnerContext,
+  DurationEstimateInput,
+  TerrainSegment,
   WaterLiquid,
 } from "./nutrition";
 export { carbMixLiquid } from "./nutrition";
@@ -17,6 +25,7 @@ export type {
   GelUsageSummary,
   PlanEvent,
   PlanPosition,
+  PreStartEvent,
   PlanResult,
   PlanSummary,
   PlannerInputs,
@@ -25,6 +34,14 @@ export type {
   RefillEvent,
   TimingAnchor,
   WarningEvent,
+  FindingLevel,
+  PlanFinding,
+  DurationScenario,
+  TargetRecommendation,
+  SupplyRequirement,
+  ScheduledNutritionEvent,
+  GraphPoint,
+  NutritionPlanDetails,
 } from "./plan";
 export type {
   Coordinate,

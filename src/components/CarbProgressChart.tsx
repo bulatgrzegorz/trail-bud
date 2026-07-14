@@ -32,6 +32,7 @@ export function CarbProgressChart({ route, timing, result }: Props) {
   const timingModel = createTimingModel(route, timing);
   const series = buildCarbProgressSeries(result.events, timingModel, route.totalDistanceM);
   const durationHours = result.summary.durationSeconds / 3600;
+  const preStartCarbsG = result.events.filter((event) => event.kind === "preStart").reduce((sum, event) => sum + event.carbsG, 0);
   const targetCarbsG = result.summary.plannedCarbsG - result.summary.carbohydrateBalanceG;
   const targetCarbsPerHour = durationHours > 0 ? targetCarbsG / durationHours : 0;
   const maxCarbsG = Math.max(1, targetCarbsG, result.summary.plannedCarbsG) * 1.12;
@@ -64,7 +65,7 @@ export function CarbProgressChart({ route, timing, result }: Props) {
   return (
     <section className="carb-chart" aria-labelledby="carb-chart-title">
       <div className="carb-chart-heading">
-        <div><span className="card-number">CARB</span><div><h3 id="carb-chart-title">Carbohydrate progress</h3><p>Cumulative intake and average rate from race start</p></div></div>
+        <div><span className="card-number">CARB</span><div><h3 id="carb-chart-title">Carbohydrate progress</h3><p>{preStartCarbsG ? `Cumulative fueling includes ${Math.round(preStartCarbsG)} g before the start; average g/h uses race intake only` : "Cumulative intake and average since start"}</p></div></div>
         <div className="chart-readout" aria-live="polite"><span>km {(active.distanceM / 1000).toFixed(1)} · {formatTime(active.elapsedSeconds)}</span><strong>{Math.round(active.carbsG)} g total · {Math.round(active.carbsPerHour)} g/h</strong></div>
       </div>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Carbohydrate intake over route distance" onMouseMove={hover} onMouseLeave={() => setHovered(undefined)}>
@@ -78,9 +79,10 @@ export function CarbProgressChart({ route, timing, result }: Props) {
         <line className="chart-target-line" x1={LEFT} x2={LEFT + plotWidth} y1={rateY(targetCarbsPerHour)} y2={rateY(targetCarbsPerHour)} />
         <polyline className="chart-rate-line" points={ratePoints} />
         {result.events.filter((event) => event.kind === "gel").map((event) => <circle className="chart-gel" key={event.id} cx={x(event.position.distanceM)} cy={carbsY(estimateCarbsConsumedAtDistance(result.events, event.position.distanceM))} r="5" />)}
+        {result.events.filter((event) => event.kind === "preStart").map((event) => <circle className="chart-gel" key={event.id} cx={x(0)} cy={carbsY(event.carbsG)} r="7"><title>{event.gelName}: {Math.round(event.carbsG)} g at -10 min</title></circle>)}
         {hovered && <g className="chart-cursor"><line x1={x(hovered.distanceM)} x2={x(hovered.distanceM)} y1={TOP} y2={TOP + plotHeight} /><circle cx={x(hovered.distanceM)} cy={carbsY(hovered.carbsG)} r="5" /><circle className="rate-dot" cx={x(hovered.distanceM)} cy={rateY(hovered.carbsPerHour)} r="5" /></g>}
       </svg>
-      <div className="chart-legend"><span className="carbs-key">Cumulative carbs</span><span className="rate-key">Average g/h</span><span className="target-key">Target g/h</span><span className="gel-key">Gel</span></div>
+      <div className="chart-legend"><span className="carbs-key">{preStartCarbsG ? "Effective cumulative carbs" : "Cumulative carbs"}</span><span className="rate-key">Average since start</span><span className="target-key">Target g/h</span><span className="gel-key">Gel</span></div>
     </section>
   );
 }
